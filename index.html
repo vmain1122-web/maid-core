@@ -1,0 +1,496 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>MAID_CORE // STANDALONE_MOBILE_SYSTEM v1.1</title>
+    <style>
+        :root {
+            --bg-color: #0d0a10;
+            --panel-bg: #16121c;
+            --text-color: #d6cadd;
+            --accent-pink: #ff2a74;
+            --accent-cyan: #00f3ff;
+            --terminal-green: #39ff14;
+            --gold: #ffe600;
+        }
+
+        * { box-sizing: border-box; margin: 0; padding: 0; -webkit-user-select: none; }
+
+        body {
+            background-color: var(--bg-color); color: var(--text-color);
+            font-family: 'Courier New', Courier, 'Hiragino Kaku Gothic ProN', sans-serif;
+            padding: 10px; display: flex; flex-direction: column; height: 100vh; overflow: hidden;
+        }
+
+        .save-console-bar {
+            background: #09060c; border: 1px solid rgba(0, 243, 255, 0.3);
+            padding: 6px 10px; margin-bottom: 8px; display: flex; gap: 8px; justify-content: space-between;
+        }
+        .slot-card {
+            flex: 1; background: var(--panel-bg); border: 1px dashed #33273e;
+            padding: 4px; display: flex; align-items: center; justify-content: space-between; font-size: 10px; font-family: monospace;
+        }
+        .slot-meta { color: #888; font-size: 9px; margin-left: 3px; }
+        .slot-actions { display: flex; gap: 3px; }
+        .slot-btn {
+            background: transparent; border: 1px solid var(--accent-pink); color: var(--accent-pink);
+            padding: 1px 4px; font-size: 9px; cursor: pointer; font-weight: bold;
+        }
+        .slot-btn.load { border-color: var(--terminal-green); color: var(--terminal-green); }
+        .slot-btn:disabled { border-color: #333; color: #333; cursor: not-allowed; }
+
+        @keyframes glitch-shake {
+            0% { transform: translate(0, 0) skewX(0deg); }
+            20% { transform: translate(2px, -1px) skewX(2deg); }
+            40% { transform: translate(-1px, 2px) skewX(-1deg); }
+            60% { transform: translate(0, 0) skewX(0deg); }
+        }
+        .glitch-active { animation: glitch-shake 0.3s infinite; border: 2px solid var(--accent-pink) !important; box-shadow: 0 0 15px var(--accent-pink) !important; }
+
+        header {
+            border-bottom: 2px double var(--accent-pink); padding-bottom: 4px; margin-bottom: 8px;
+            display: flex; justify-content: space-between; font-family: monospace; color: var(--accent-pink); font-size: 10px;
+        }
+
+        .game-container { width: 100%; height: calc(100% - 80px); overflow-y: auto; }
+        .panel {
+            background: var(--panel-bg); border: 1px solid rgba(255, 42, 116, 0.2);
+            padding: 12px; margin-bottom: 8px; box-shadow: inset 0 0 10px rgba(0,0,0,0.5);
+        }
+
+        .stage-area { height: 160px; position: relative; border-left: 4px solid var(--accent-pink); cursor: pointer; }
+        .cast-info-bar { font-family: monospace; font-size: 10px; color: var(--accent-cyan); margin-bottom: 6px; }
+        .dialogue-box { font-size: 14px; line-height: 1.6; color: #fff; }
+
+        .console-area {
+            height: 60px; background: #07050a; border: 1px dashed var(--accent-pink);
+            position: relative; overflow: hidden; display: flex; align-items: center; justify-content: center;
+        }
+        .pulse-svg { width: 100%; height: 100%; position: absolute; top: 0; left: 0; }
+        .pulse-line {
+            stroke: var(--accent-cyan); stroke-width: 2; fill: none;
+            stroke-dasharray: 1000; stroke-dashoffset: 1000;
+            animation: dash 3s linear infinite; filter: drop-shadow(0 0 4px var(--accent-cyan));
+        }
+        @keyframes dash { to { stroke-dashoffset: 0; } }
+
+        .meter-group { margin-bottom: 8px; }
+        .meter-label { display: flex; justify-content: space-between; font-size: 10px; font-family: monospace; margin-bottom: 2px; color: #aaa; }
+        .meter-bg { background: #251d2d; height: 8px; border: 1px solid #3d2f4a; }
+        .meter-fill { height: 100%; width: 0%; background: var(--accent-cyan); transition: width 0.3s ease; }
+        .meter-fill.danger { background: var(--accent-pink); box-shadow: 0 0 6px var(--accent-pink); }
+
+        .mix-slots { display: table; width: 100%; table-layout: fixed; margin-bottom: 8px; text-align: center; }
+        .slot { display: table-cell; background: #251d2d; border: 1px dashed var(--accent-pink); padding: 10px 2px; font-size: 10px; color: #777; }
+        .slot.filled { background: rgba(255, 42, 116, 0.15); border-style: solid; color: #fff; }
+
+        .btn-grid { margin-bottom: 8px; text-align: center; }
+        .ing-btn { background: #251d2d; border: 1px solid var(--accent-cyan); color: var(--accent-cyan); padding: 6px 8px; font-size: 11px; cursor: pointer; margin: 2px; border-radius: 4px; }
+        .shop-unlocked-btn { border-color: var(--gold) !important; color: var(--gold) !important; display: none; }
+
+        .action-zone { display: flex; justify-content: space-between; align-items: center; }
+        .main-btn { background: var(--accent-pink); border: none; color: white; padding: 10px 20px; font-weight: bold; font-family: monospace; cursor: pointer; box-shadow: 0 0 8px var(--accent-pink); border-radius: 4px; }
+        .main-btn:disabled { background: #444; color: #888; box-shadow: none; cursor: not-allowed; }
+
+        .modal-overlay {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(13, 10, 16, 0.95); display: none; justify-content: center; align-items: center; z-index: 9999; padding: 10px;
+        }
+        .result-card { background: var(--panel-bg); border: 2px solid var(--accent-pink); padding: 15px; width: 100%; max-width: 400px; text-align: center; }
+        .result-title { font-size: 1.1rem; color: var(--accent-pink); border-bottom: 1px solid var(--accent-pink); padding-bottom: 6px; margin-bottom: 10px; font-family: monospace; }
+        .drink-display-box { background: #000; border: 1px solid #333; padding: 8px; margin: 8px 0; text-align: left; font-family: monospace; font-size: 11px; }
+        .score-num { font-size: 1.8rem; font-weight: 900; color: #fff; font-family: monospace; }
+
+        .shop-container { margin: 10px 0; border: 1px dashed rgba(255, 230, 0, 0.3); padding: 8px; background: rgba(255, 230, 0, 0.02); text-align: left; }
+        .shop-item-row { display: flex; justify-content: space-between; align-items: center; margin-top: 6px; font-size: 10px; font-family: monospace; }
+        .buy-btn { background: transparent; border: 1px solid var(--gold); color: var(--gold); padding: 2px 6px; cursor: pointer; font-size: 9px; }
+        .buy-btn:disabled { border-color: #555; color: #555; }
+
+        .click-prompt { position: absolute; bottom: 8px; right: 12px; font-size: 10px; font-family: monospace; color: var(--accent-cyan); animation: blink 1.5s infinite; }
+        @keyframes blink { 0%, 100% { opacity: 0.3; } 50% { opacity: 1; } }
+    </style>
+</head>
+<body>
+
+    <div class="save-console-bar">
+        <div style="font-size:10px; color: var(--accent-cyan); font-weight: bold; align-self: center;">🗃️ SLOTS:</div>
+        <div class="slot-card">
+            <div>[01] <span id="lbl-slot-1" class="slot-meta">- EMPTY -</span></div>
+            <div class="slot-actions">
+                <button class="slot-btn" onclick="executeSave(1)">[SAVE]</button>
+                <button id="btn-load-1" class="slot-btn load" onclick="executeLoad(1)" disabled>[LOAD]</button>
+            </div>
+        </div>
+        <div class="slot-card">
+            <div>[02] <span id="lbl-slot-2" class="slot-meta">- EMPTY -</span></div>
+            <div class="slot-actions">
+                <button class="slot-btn" onclick="executeSave(2)">[SAVE]</button>
+                <button id="btn-load-2" class="slot-btn load" onclick="executeLoad(2)" disabled>[LOAD]</button>
+            </div>
+        </div>
+        <div class="slot-card">
+            <div>[03] <span id="lbl-slot-3" class="slot-meta">- EMPTY -</span></div>
+            <div class="slot-actions">
+                <button class="slot-btn" onclick="executeSave(3)">[SAVE]</button>
+                <button id="btn-load-3" class="slot-btn load" onclick="executeLoad(3)" disabled>[LOAD]</button>
+            </div>
+        </div>
+    </div>
+
+    <header>
+        <div>SYS_STATUS: LOCAL_CORE_RUNNING</div>
+        <div id="sys-day">DAY: 01 // INTERCEPT_LOG</div>
+    </header>
+
+    <div class="game-container">
+        <div id="stage-panel" class="panel stage-area" onclick="handleStageClick()">
+            <div class="cast-info-bar">
+                <span id="cast-id">RANK 01</span> // <span id="cast-name">あむ / AMU</span> // <span id="cast-status">STATUS: MONITORING</span>
+            </div>
+            <div id="dialogue-text" class="dialogue-box">ローカルコア接続中...</div>
+            <div class="click-prompt">▼ TOUCH TO ADVANCE</div>
+        </div>
+
+        <div class="panel console-area">
+            <svg class="pulse-svg" viewBox="0 0 400 100">
+                <path class="pulse-line" d="M 0 50 L 120 50 L 130 20 L 140 80 L 150 40 L 160 60 L 170 50 L 280 50 L 290 10 L 300 90 L 310 30 L 320 70 L 330 50 L 400 50" />
+            </svg>
+        </div>
+
+        <div class="panel">
+            <div style="font-size: 11px; font-family: monospace; color: var(--accent-pink); margin-bottom: 6px;">➔ PSYCHE_METERS</div>
+            <div class="meter-group">
+                <div class="meter-label"><span>SLEEP_DEBT (睡眠負債)</span><span id="v-sleep">80%</span></div>
+                <div class="meter-bg"><div id="m-sleep" class="meter-fill"></div></div>
+            </div>
+            <div class="meter-group">
+                <div class="meter-label"><span>WAVE_NOISE (脳波ノイズ)</span><span id="v-noise">60%</span></div>
+                <div class="meter-bg"><div id="m-noise" class="meter-fill"></div></div>
+            </div>
+            <div class="meter-group">
+                <div class="meter-label"><span>SYNC_RATE (依存同調率)</span><span id="v-sync">20%</span></div>
+                <div class="meter-bg"><div id="m-sync" class="meter-fill"></div></div>
+            </div>
+        </div>
+
+        <div class="panel">
+            <div class="action-zone" style="margin-bottom: 6px;">
+                <div style="font-size: 11px; font-family: monospace; color: var(--accent-cyan);">➔ CHEMICAL_MIXER</div>
+                <div id="sys-wallet" style="font-family: monospace; font-size: 12px; color: var(--gold);">WALLET: ¥0</div>
+            </div>
+            <div class="mix-slots">
+                <div id="slot-0" class="slot">ベース</div>
+                <div id="slot-1" class="slot">メイン</div>
+                <div id="slot-2" class="slot">トッピング</div>
+            </div>
+            <div class="btn-grid">
+                <button class="ing-btn" onclick="addIng('安価な睡眠薬')">安価な睡眠薬</button>
+                <button class="ing-btn" onclick="addIng('同期用ケチャップ')">同期用ケチャップ</button>
+                <button class="ing-btn" onclick="addIng('ドス黒いハーブ')">ドス黒いハーブ</button>
+                <button class="ing-btn" onclick="addIng('高周波ノイズ液')">高周波ノイズ液</button>
+                <button id="btn-filter" class="ing-btn shop-unlocked-btn" onclick="addIng('高性能医療フィルター')">⚙️医療フィルター</button>
+                <button id="btn-donut" class="ing-btn shop-unlocked-btn" onclick="addIng('サイバー・グリッチ・ドーナツ')">🍩グリッチドーナツ</button>
+            </div>
+            <div class="action-zone">
+                <button class="ing-btn" style="border-color:#555; color:#aaa;" onclick="clearMix()">クリア</button>
+                <button id="serve-btn" class="main-btn" onclick="submitDrink()" disabled>お給仕を実行</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="result-screen" class="modal-overlay">
+        <div class="result-card">
+            <div class="result-title">END OF DAY REPORT & SHOP</div>
+            <div id="r-status" style="font-weight: bold; font-family: monospace; font-size: 11px;">-</div>
+            <div class="drink-display-box">
+                <div style="color: var(--accent-pink); font-weight: bold;">提供したドリンク:</div>
+                <div id="r-drink-name" style="color: #fff; font-size: 13px; margin: 2px 0; font-weight: bold;">-</div>
+                <div id="r-drink-taste" style="color:var(--accent-cyan); font-size:10px;">-</div>
+            </div>
+            <div class="score-num" id="r-earned">¥0</div>
+            <div style="font-size: 10px; color: #888; margin-bottom: 8px;">総資産残高: <span id="r-total" style="color: var(--gold);">¥0</span></div>
+            <div class="shop-container">
+                <div style="font-size: 10px; color: var(--gold); font-weight: bold; border-bottom: 1px dashed rgba(255,230,0,0.4); padding-bottom: 2px;">[ 🌐 BLACK_MARKET_SHOP ]</div>
+                <div class="shop-item-row">
+                    <div>⚙️ 医療フィルター (¥1,500)<br><span style="color:#666;">➔ ノイズ成分中和・電波強化</span></div>
+                    <button id="shop-btn-filter" class="buy-btn" onclick="buyItem('FILTER')">購入</button>
+                </div>
+                <div class="shop-item-row">
+                    <div>🍩 グリッチドーナツ (¥1,500)<br><span style="color:#666;">➔ 致死量の糖分で脳ハック</span></div>
+                    <button id="shop-btn-donut" class="buy-btn" onclick="buyItem('DONUT')">購入</button>
+                </div>
+            </div>
+            <button class="main-btn" style="width: 100%; margin-top: 5px;" onclick="closeResult()">次の営業日へ ➔</button>
+        </div>
+    </div>
+
+    <script>
+        // ──────────────────────────────────────────────────────────
+        // 💾 【電脳シナリオデータ完全移植】
+        // ──────────────────────────────────────────────────────────
+        const castPool = {
+            AMU: [
+                { type: "talk", status: "SEVERE_SLEEP_DEPRIVATION", text: "「……はろー、マスター。起きてた？ 深夜3時のアキバ、まじで誰もいなくてウケる……」" },
+                { type: "talk", status: "SEVERE_SLEEP_DEPRIVATION", text: "「さっき『迷宮倶楽部』のガチ恋オタクから20枚チェキ撮られてさ。笑顔作りすぎて顔が死んでるの」" },
+                { type: "talk", status: "SEVERE_SLEEP_DEPRIVATION", text: "「表のサイトじゃハーブティーが好きとか書いてるけど、今のあむに必要なのはそんなオーガニックな癒やしじゃないわけ」" },
+                { type: "talk", status: "SEVERE_SLEEP_DEPRIVATION", text: "「ねぇマスター、いつもの『脳みそミュートするやつ』作って。睡眠薬の苦味をベースとメインにたっぷり溶かして……」" },
+                { type: "wait_drink", status: "WAITING", text: "（あむはカウンターに突っ伏して、虚ろな目であなたを見つめている。【睡眠薬×2 ＋ ハーブ×1】を求めているようだ）" },
+                { type: "talk", status: "STABLE", text: "「……ん。これこれ。頭のなかのパチパチするアンチスレの文字が、マスターの液体で溶けていく……」" },
+                { type: "talk", status: "STABLE", text: "「生き返った。ここのカウンターだけが、あむが仮面を剥がせる場所。ありがとマスター、またね」" },
+                { type: "talk", status: "ANGRY", text: "「……なによこれ、全然脳みそが静かにならない。マスターまであむに現実を生きろって言うわけ？」" },
+                { type: "talk", status: "ANGRY", text: "「もういい、裏垢で病みツイート連投して薬局のOD薬飲んで寝る。ツケ、チェキ代から引いといて」" }
+            ],
+            RINO: [
+                { type: "talk", status: "MEMORY_LEAKING", text: "「マスター入店イン！ ふええ……Cyber-Maid-Xの量子サーバーから今ダウンリンクしてきたんだけど、頭がアツアツのドリア！」" },
+                { type: "talk", status: "MEMORY_LEAKING", text: "「今日もお店で高速マシンガントーク給仕させられて、脳内のタスクマネージャーが真っ赤っかだよぅ！」" },
+                { type: "talk", status: "MEMORY_LEAKING", text: "「現実世界のゴミデータが溢れて、脳細胞がメモリリーク起こしそう！ 早くフォーマットして！」" },
+                { type: "talk", status: "MEMORY_LEAKING", text: "「マスター、電子回路がギュインギュインになる高周波ノイズ液を2回ガッツリ注いで！」" },
+                { type: "wait_drink", status: "WAITING", text: "「ねーマスター！脳波を限界まで過充電させる特製の『サイバー・バグ・サイダー』、1杯おなしゃす！！」" },
+                { type: "talk", status: "OVERCLOCKED", text: "「キ、キタキタキタキタァーーーッ！！！ 脳細胞が120GHzで駆動してる！！ 宇宙のソースコードまで全部見えてるよぉ！！」" },
+                { type: "talk", status: "OVERCLOCKED", text: "「ゴミみたいな現実のタスクファイル、全部ゴミ箱にポイしちゃった。マスターの淹れる液体、まじデジタル覚醒剤だねっ☆」" },
+                { type: "talk", status: "CRASHED", text: "「あれ、あれれ……？ 視界に致命的なエラーログが走って、システムカーネルが……シャット、ダウン、しちゃ……う……」" },
+                { type: "talk", status: "CRASHED", text: "「エラーコード：404。マスターのせいでりの、脳内メモリ全ロス。壊した責任、ちゃんと取ってよね……？」" }
+            ],
+            NENE: [
+                { type: "talk", status: "EMPTY_HEART", text: "「こんばんは、マスター。ふふ、まだ起きててくれたんですね……よかった」" },
+                { type: "talk", status: "EMPTY_HEART", text: "「『廃墟式少女庵』で心が折れた限界システムエンジニアたちの愚痴を、夜通しぜーんぶ全肯定して、甘やかして、溶かしてあげてたんです」" },
+                { type: "talk", status: "EMPTY_HEART", text: "「毎日他人のゴミみたいな自己肯定感を吸い取り続けてると、ねね自身の心がすっからかんに乾いちゃうの……」" },
+                { type: "talk", status: "EMPTY_HEART", text: "「今度はねねが甘やかされる番。この空っぽの脳みそを、ドロドロの甘いお砂糖で満たしてください、マスター」" },
+                { type: "wait_drink", status: "WAITING", text: "（ねねは潤んだ瞳であなたを見つめている。【ケチャップ×3】または【ドーナツ】を絡めた圧倒的な甘味を求めている）" },
+                { type: "talk", status: "TOXIC_SWEET", text: "「あああ、お砂糖が脳幹に染み渡る……あまくて、頭がとろけちゃう……マスター、だいすき……」" },
+                { type: "talk", status: "TOXIC_SWEET", text: "「もう明日のお店サボっちゃおうかな。ねねが巻き上げたお金、全部あげるから、ずっとここの店でねねを全肯定してよ……ね？」" },
+                { type: "talk", status: "BROKEN_HEART", text: "「……なにこれ。苦くて冷たい。マスターまでねねに『現実を生きろ』って突き放すんだ」" },
+                { type: "talk", status: "BROKEN_HEART", text: "「ひどい人。マスターの優しい心の隙間、ねねの呪いで全部埋め尽くして干からびさせてあげます。バイバイ」" }
+            ],
+            SERA: [
+                { type: "talk", status: "ABSOLUTE_ZERO", text: "「……は？ なにカウンターの中からこっち見てんの、マスター。用がないなら店閉めてくんない？ 反吐が出る」" },
+                { type: "talk", status: "ABSOLUTE_ZERO", text: "「『境界線アジール』の昼のシフト、まじで終わってる。ノイズ音楽の価値もわからないクソオタクに罵倒を売るの、心底ダルいわけ」" },
+                { type: "talk", status: "ABSOLUTE_ZERO", text: "「……チッ。なんか喉渇いた。おいマスター、脳細胞がキュッと締まるような『限界の苦味』をよこせ」" },
+                { type: "talk", status: "ABSOLUTE_ZERO", text: "「安価な睡眠薬を2つに、ドス黒いハーブを1つ。間違ってもケチャップみたいなガキの甘味料は一滴も混ぜるなよ。殺すから」" },
+                { type: "wait_drink", status: "WAITING", text: "（せらはガムを噛みながら、爪をいじりつつ不機嫌そうに待っている。【睡眠薬×2 ＋ ハーブ×1】の極限の苦味を求めている）" },
+                { type: "talk", status: "STABLE", text: "「……ふーん、合格。この容赦ないえぐい苦味だけが、昼間の営業のイライラを中和してくれるんだよね」" },
+                { type: "talk", status: "STABLE", text: "「……まだ帰んないの？ って、ここお前の店か。……映画のクレジットが終わるまでは、そこにいれば？」" },
+                { type: "talk", status: "ANGRY", text: "「甘ッ……！ クソが、舐めてんの？ こんな甘ったるい泥水、脳みそがアレルギー起こすわ」" },
+                { type: "talk", status: "ANGRY", text: "「二度とこの店来ない。マスターなんかアジールの境界線から永久追放（出禁）。死ね、バイバイ」" }
+            ]
+        };
+
+        const castMeta = {
+            AMU:  { id: "RANK 01", name: "あむ / AMU",  color: "#ff2a74", sleep: 80, noise: 60, sync: 20 },
+            RINO: { id: "RANK 02", name: "りの / RINO", color: "#00f3ff", sleep: 30, noise: 100,sync: 10 },
+            NENE: { id: "RANK 03", name: "ねね / NENE", color: "#ffe600", sleep: 50, noise: 80, sync: 20 },
+            SERA: { id: "RANK 04", name: "せら / SERA", color: "#ff2a74", sleep: 20, noise: 40, sync: 15 }
+        };
+
+        // ─── ⚙️ コア状態変数 ───
+        let currentDay = 1;
+        let currentPointer = 0;
+        let activeCastId = "AMU";
+        let wallet = 0;
+        let earnedToday = 0;
+        let unlockedItem = "NONE";
+        let recipe = [];
+        let isWaitingDrink = false;
+        let lastDrinkReport = { name: "-", bitterness: 0, sweetness: 0, cyberPulse: 0 };
+        let schedule = ["AMU", "RINO", "NENE"]; 
+
+        function generateSchedule() {
+            let pool = ["AMU", "RINO", "NENE", "SERA"];
+            let last = "NENE";
+            for(let d = 4; d <= 14; d++) {
+                let filtered = pool.filter(c => c !== last);
+                filtered.sort(() => Math.random() - 0.5);
+                schedule.push(filtered[0]);
+                last = filtered[0];
+            }
+            console.log("【14日間シフト確定】", schedule);
+        }
+
+        // ─── 🧪 調合味覚＆合格レシピ判定エンジン ───
+        function processServing(ingredients) {
+            let sleepCount = 0, ketchupCount = 0, herbCount = 0;
+            let noiseCount = 0, filterCount = 0, donutCount = 0;
+            let bitterness = 0, sweetness = 0, cyberPulse = 0;
+
+            ingredients.forEach(ing => {
+                if(ing === '安価な睡眠薬') { sleepCount++; bitterness += 3; cyberPulse += 1; }
+                if(ing === '同期用ケチャップ') { ketchupCount++; sweetness += 3; }
+                if(ing === 'ドス黒いハーブ') { herbCount++; bitterness += 2; sweetness += 1; }
+                if(ing === '高周波ノイズ液') { noiseCount++; cyberPulse += 4; bitterness += 1; }
+                if(ing === '高性能医療フィルター') { filterCount++; bitterness -= 2; cyberPulse += 2; }
+                if(ing === 'サイバー・グリッチ・ドーナツ') { donutCount++; sweetness += 5; cyberPulse += 2; }
+            });
+
+            let drinkName = "ただの濁った泥水";
+            if (sleepCount === 2 && herbCount === 1) drinkName = "ディープスリープ・ブレンド";
+            else if (noiseCount === 2 && ketchupCount === 1) drinkName = "サイバー・バグ・サイダー";
+            else if (ketchupCount === 3) drinkName = "血のインシデント・ラテ";
+            else if (donutCount > 0) drinkName = "超糖類ハック・コンボ";
+            else if (filterCount > 0) drinkName = "純化ナノ・カクテル";
+            else if (bitterness >= 5 && sweetness >= 3) drinkName = "共依存ビター・ココア";
+
+            lastDrinkReport = { name: drinkName, bitterness: bitterness, sweetness: sweetness, cyberPulse: cyberPulse };
+
+            let meta = castMeta[activeCastId];
+            ingredients.forEach(ing => {
+                if(ing === '安価な睡眠薬') { meta.sleep -= 20; meta.noise += 10; }
+                if(ing === '同期用ケチャップ') { meta.sync += 25; }
+                if(ing === 'ドス黒いハーブ') { meta.noise -= 20; }
+                if(ing === '高周波ノイズ液') { meta.noise += 30; }
+                if(ing === 'サイバー・グリッチ・ドーナツ') { meta.sync += 30; }
+            });
+            meta.sleep = Math.max(0, Math.min(100, meta.sleep));
+            meta.noise = Math.max(0, Math.min(100, meta.noise));
+            meta.sync = Math.max(0, Math.min(100, meta.sync));
+
+            let isSatisfied = false;
+            if (activeCastId === "AMU") isSatisfied = (drinkName === "ディープスリープ・ブレンド");
+            if (activeCastId === "RINO") isSatisfied = (drinkName === "サイバー・バグ・サイダー");
+            if (activeCastId === "NENE") isSatisfied = (drinkName === "血のインシデント・ラテ" || drinkName === "超糖類ハック・コンボ");
+            if (activeCastId === "SERA") isSatisfied = (drinkName === "ディープスリープ・ブレンド" && sweetness <= 1);
+
+            if (isSatisfied) {
+                earnedToday = 2000;
+                currentPointer = 5; 
+            } else {
+                earnedToday = 1000;
+                currentPointer = 7; 
+            }
+            wallet += earnedToday;
+            unlockedItem = "NONE"; 
+            renderUI();
+        }
+
+        // ─── 🎨 UIレンダリング ───
+        function renderUI() {
+            if (currentDay > 14) {
+                document.getElementById('dialogue-text').innerText = "【🎉2週間の営業終了】ネオ秋葉原の最深部を生き残った。あなたの勝ちだ。";
+                return;
+            }
+            activeCastId = schedule[currentDay - 1];
+            let meta = castMeta[activeCastId];
+            let frame = castPool[activeCastId][currentPointer];
+
+            document.getElementById('cast-id').innerText = meta.id;
+            document.getElementById('cast-name').innerText = meta.name;
+            document.getElementById('cast-status').innerText = `STATUS: ${frame.status}`;
+            document.getElementById('dialogue-text').innerText = frame.text;
+            document.getElementById('sys-day').innerText = `DAY: 0${currentDay} // INTERCEPT_LOG`;
+            document.getElementById('sys-wallet').innerText = `WALLET: ¥${wallet.toLocaleString()}`;
+
+            updateMeterDOM('sleep', meta.sleep);
+            updateMeterDOM('noise', meta.noise);
+            updateMeterDOM('sync', meta.sync);
+
+            const panel = document.getElementById('stage-panel');
+            if(["OVERCLOCKED","CRASHED","TOXIC_SWEET","BROKEN_HEART"].includes(frame.status)) {
+                panel.classList.add('glitch-active');
+            } else {
+                panel.classList.remove('glitch-active');
+            }
+
+            document.getElementById('btn-filter').style.display = (currentDay >= 2 && unlockedItem === "FILTER") ? "inline-block" : "none";
+            document.getElementById('btn-donut').style.display = (currentDay >= 3 && unlockedItem === "DONUT") ? "inline-block" : "none";
+
+            isWaitingDrink = (frame.type === "wait_drink" || frame.status === "WAITING");
+            for(let i=0; i<3; i++) {
+                let slot = document.getElementById(`slot-${i}`);
+                if(recipe[i]) { slot.innerText = recipe[i]; slot.classList.add('filled'); }
+                else { slot.innerText = i===0?"ベース":i===1?"メイン":"トッピング"; slot.classList.remove('filled'); }
+            }
+            document.getElementById('serve-btn').disabled = (!isWaitingDrink || recipe.length !== 3);
+        }
+
+        // 🎯【後出しリザルト対応タッチ処理】セリフを最後まで読み終わったらリザルト画面を開く
+        function handleStageClick() {
+            if(isWaitingDrink) return;
+            playBeep(1000, 0.02);
+            
+            if(currentPointer === 6 || currentPointer === 8) {
+                // 大成功(6)または失敗(8)の最後のセリフを読み終えた瞬間なら、満を持してリザルトをポップアップ！
+                showResultScreen(); 
+                return; 
+            } else {
+                currentPointer++;
+            }
+            renderUI();
+        }
+
+        function addIng(name) { playBeep(900, 0.02); if(recipe.length < 3) recipe.push(name); updateMixUI(); }
+        function clearMix() { playBeep(300, 0.04); recipe = []; updateMixUI(); }
+        function updateMixUI() { renderUI(); }
+        function submitDrink() { playBeep(440, 0.08); processServing(recipe); recipe = []; }
+
+        function showResultScreen() {
+            let isSuccess = (earnedToday === 2000);
+            let statusText = isSuccess ? `大成功 (${activeCastId}同調完了)` : "失敗 (ただの泥水)";
+            document.getElementById('r-status').innerText = statusText;
+            document.getElementById('r-status').style.color = isSuccess ? "var(--terminal-green)" : "#ff0055";
+            document.getElementById('r-drink-name').innerText = lastDrinkReport.name;
+            document.getElementById('r-drink-taste').innerText = `[ 苦味: ${lastDrinkReport.bitterness} // 甘味: ${lastDrinkReport.sweetness} // 電波: ${lastDrinkReport.cyberPulse} ]`;
+            document.getElementById('r-earned').innerText = `¥${earnedToday.toLocaleString()}`;
+            document.getElementById('r-total').innerText = `¥${wallet.toLocaleString()}`;
+
+            let canBuy = (wallet >= 1500 && unlockedItem === "NONE");
+            document.getElementById('shop-btn-filter').disabled = !canBuy;
+            document.getElementById('shop-btn-donut').disabled = !canBuy;
+            document.getElementById('shop-btn-filter').innerText = unlockedItem === "FILTER" ? "仕入済" : "購入";
+            document.getElementById('shop-btn-donut').innerText = unlockedItem === "DONUT" ? "仕入済" : "購入";
+            document.getElementById('result-screen').style.display = "flex";
+        }
+
+        // 🎯【日付進行の同期】リザルトを閉じる瞬間に安全に日付をスライドさせる
+        function closeResult() { 
+            playBeep(1200, 0.04); 
+            document.getElementById('result-screen').style.display = "none"; 
+            currentDay++; 
+            currentPointer = 0; 
+            renderUI(); 
+        }
+
+        function buyItem(item) { playBeep(1400, 0.08); wallet -= 1500; unlockedItem = item; showResultScreen(); renderUI(); }
+        function updateMeterDOM(key, val) { const bar = document.getElementById(`m-${key}`); const text = document.getElementById(`v-${key}`); bar.style.width = val + "%"; text.innerText = val + "%"; if(val>=70 && key!=='sync') bar.className="meter-fill danger"; else bar.className="meter-fill"; }
+        function playBeep(f, d) { try { const ctx = new (window.AudioContext||window.webkitAudioContext)(); const o = ctx.createOscillator(); const g = ctx.createGain(); o.type='sine'; o.frequency.value=f; g.gain.setValueAtTime(0.05,ctx.currentTime); o.connect(g); g.connect(ctx.destination); o.start(); o.stop(ctx.currentTime+d); } catch(e){} }
+
+        // ──────────────────────────────────────────────────────────
+        // 💾 【LOCALSTORAGE：セーブデータ管理機能】
+        // ──────────────────────────────────────────────────────────
+        function executeSave(slotId) {
+            playBeep(1400, 0.08);
+            let saveData = {
+                currentDay: currentDay, currentPointer: currentPointer, activeCastId: activeCastId,
+                wallet: wallet, unlockedItem: unlockedItem, schedule: schedule, castMeta: castMeta
+            };
+            localStorage.setItem(`maid_core_slot_${slotId}`, JSON.stringify(saveData));
+            refreshSlotLabels();
+        }
+
+        function executeLoad(slotId) {
+            playBeep(440, 0.15);
+            let raw = localStorage.getItem(`maid_core_slot_${slotId}`);
+            if(!raw) return;
+            let data = JSON.parse(raw);
+            currentDay = data.currentDay; currentPointer = data.currentPointer; activeCastId = data.activeCastId;
+            wallet = data.wallet; unlockedItem = data.unlockedItem; schedule = data.schedule;
+            Object.assign(castMeta, data.castMeta);
+            document.getElementById('result-screen').style.display = "none"; recipe = [];
+            renderUI();
+        }
+
+        function refreshSlotLabels() {
+            for(let i=1; i<=3; i++) {
+                let raw = localStorage.getItem(`maid_core_slot_${i}`);
+                if(raw) {
+                    let data = JSON.parse(raw);
+                    document.getElementById(`lbl-slot-${i}`).innerText = `DAY:0${data.currentDay} [${data.activeCastId}]`;
+                    document.getElementById(`lbl-slot-${i}`).style.color = "var(--gold)";
+                    document.getElementById(`btn-load-${i}`).disabled = false;
+                }
+            }
+        }
+
+        window.onload = function() { generateSchedule(); renderUI(); refreshSlotLabels(); };
+    </script>
+</body>
+</html>
